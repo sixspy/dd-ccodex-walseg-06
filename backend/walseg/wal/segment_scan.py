@@ -16,6 +16,7 @@ class PageScanRow:
     ok: bool
     code: str | None
     page: WalPage | None
+    rtype: int | None = None
 
 
 def scan_segment_bytes(data: bytes, strict_crc: bool = True) -> list[PageScanRow]:
@@ -32,7 +33,14 @@ def scan_segment_bytes(data: bytes, strict_crc: bool = True) -> list[PageScanRow
             rows.append(PageScanRow(index=index, offset=offset, ok=True, code=None, page=page))
         except PageCodecError as exc:
             rows.append(
-                PageScanRow(index=index, offset=offset, ok=False, code=exc.code, page=None)
+                PageScanRow(
+                    index=index,
+                    offset=offset,
+                    ok=False,
+                    code=exc.code,
+                    page=None,
+                    rtype=getattr(exc, "rtype", None),
+                )
             )
     return rows
 

@@ -14,11 +14,12 @@ from walseg.ingest.validators import validate_byte_length, validate_quota, valid
 from walseg.journal.replay import ReplayPlanner, format_journal_row
 from walseg.settings import SESSION_COOKIE, repo_root
 from walseg.slotbook.registry import discover_faults
-from walseg.store.repos import IngestRepo, QuarantineRepo, SegmentRepo, VolumeRepo
+from walseg.store.repos import IngestRepo, QuarantineRepo, SegmentRepo, TypeRejectRepo, VolumeRepo
 from walseg.store.volume_stats import all_volume_cards, volume_dashboard
 from walseg.api.help_text import help_bundle
 from walseg.wal.record_lexicon import export_flat, lexicon_stats
 from walseg.wal.segment_scan import scan_segment_bytes, scan_to_api
+from walseg.wal.type_policy import TYPE_POLICY_DISPOSITION
 
 
 def create_app() -> FastAPI:
@@ -81,6 +82,30 @@ def create_app() -> FastAPI:
         rows = QuarantineRepo(store).list_for_volume(int(vol["id"]))
         return {"ok": True, "items": rows}
 
+    @app.get("/api/type-rejects")
+    def type_reject_stats(vol_key: str | None = None, profile: dict = Depends(require_operator)):
+        """walseg-06 未注册类型拒译数（仅计数，无载荷）。"""
+        store = get_store()
+        repo = TypeRejectRepo(store)
+        if vol_key is None:
+            return {
+                "ok": True,
+                "disposition": TYPE_POLICY_DISPOSITION,
+                "total": repo.count_all(),
+                "breakdown": repo.rtype_breakdown(),
+            }
+        vol = VolumeRepo(store).by_key(vol_key)
+        if vol is None:
+            return {"ok": False, "message": "段卷不存在"}
+        volume_id = int(vol["id"])
+        return {
+            "ok": True,
+            "disposition": TYPE_POLICY_DISPOSITION,
+            "vol_key": vol_key,
+            "total": repo.count_for_volume(volume_id),
+            "breakdown": repo.rtype_breakdown(volume_id),
+        }
+
     @app.post("/api/ingest/upload")
     async def ingest_upload(
         vol_key: str = Form(...),
@@ -118,7 +143,14 @@ def create_app() -> FastAPI:
     async def decode_preview(file: UploadFile = File(...), profile: dict = Depends(require_operator)):
         raw = await file.read()
         rows = scan_segment_bytes(raw, strict_crc=True)
-        return {"ok": True, "pages": scan_to_api(rows)}
+        pages = scan_to_api(rows)
+        type_unreg_pages = [p["index"] for p in pages if p.get("error_code") == "TYPE_UNREG"]
+        return {
+            "ok": True,
+            "disposition": TYPE_POLICY_DISPOSITION,
+            "type_unreg_pages": type_unreg_pages,
+            "pages": pages,
+        }
 
     @app.get("/api/slotbook/faults")
     def slotbook_faults(profile: dict = Depends(require_operator)):

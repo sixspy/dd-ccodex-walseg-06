@@ -14,6 +14,7 @@ from walseg.wal.constants import (
 )
 from walseg.wal.crc import crc32_bytes, verify_page_crc
 from walseg.wal.tlv import TlvError, TlvRecord, iter_records, pack_record
+from walseg.wal.type_policy import TYPE_UNREG_CODE, is_unregistered_rtype, unreg_message
 
 
 @dataclass(slots=True)
@@ -34,10 +35,11 @@ class WalPage:
 
 
 class PageCodecError(Exception):
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, rtype: int | None = None) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
+        self.rtype = rtype
 
 
 def parse_header(page: bytes) -> PageHeader:
@@ -88,8 +90,12 @@ def decode_page(page: bytes, strict_crc: bool = True) -> WalPage:
     except TlvError as exc:
         raise PageCodecError(exc.code, exc.message) from exc
     for rec in records:
-        if rec.rtype not in RECORD_TYPE_NAMES and rec.rtype not in (0x00, 0xFF):
-            raise PageCodecError("TYPE_UNREG", f"未登记记录类型 0x{rec.rtype:02x}")
+        # walseg-06：页型目录闸唯一口径，未挂号类型码（含历史豁免的 0x00/0xFF）
+        # 一律按甲路径无状态硬拒，禁止进入正式段卷。
+        if is_unregistered_rtype(rec.rtype):
+            raise PageCodecError(
+                TYPE_UNREG_CODE, unreg_message(rec.rtype), rtype=rec.rtype
+            )
     return WalPage(header=header, records=records, raw=page, crc_ok=crc_ok)
 
 

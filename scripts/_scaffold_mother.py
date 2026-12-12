@@ -386,6 +386,12 @@ def iter_records(page: bytes, start: int = HEADER_SIZE) -> list[TlvRecord]:
     while off + 3 <= FOOTER_CRC_OFFSET:
         rtype = page[off]
         (length,) = struct.unpack_from("<H", page, off + 1)
+        if rtype == 0x00 and length == 0:
+            # walseg-06：页尾零填充不是 TLV 记录，截断游标，避免填充被当成
+            # rtype=0x00 伪记录再被豁免盖成绿态。
+            if any(page[off:FOOTER_CRC_OFFSET]):
+                raise TlvError("LEN_PAST_PAGE", "零填充区内出现非零字节，记录游标不连续")
+            break
         end = off + 3 + length
         if length > MAX_TLV_PAYLOAD:
             raise TlvError("LEN_PAST_PAGE", f"记录长度 {length} 超出页界")
@@ -502,8 +508,10 @@ def decode_page(page: bytes, strict_crc: bool = True) -> WalPage:
     except TlvError as exc:
         raise PageCodecError(exc.code, exc.message) from exc
     for rec in records:
-        if rec.rtype not in RECORD_TYPE_NAMES and rec.rtype not in (0x00, 0xFF):
-            raise PageCodecError("TYPE_UNREG", f"未登记记录类型 0x{rec.rtype:02x}")
+        # walseg-06：页型目录闸唯一口径，未挂号类型码（含历史豁免的 0x00/0xFF）
+        # 一律按甲路径无状态硬拒，禁止进入正式段卷。
+        if rec.rtype not in RECORD_TYPE_NAMES:
+            raise PageCodecError("TYPE_UNREG", f"未登记记录类型 0x{rec.rtype:02x} 按甲路径硬拒")
     return WalPage(header=header, records=records, raw=page, crc_ok=crc_ok)
 
 

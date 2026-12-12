@@ -19,6 +19,7 @@ createApp({
       segments: [],
       journal: [],
       faults: [],
+      typeRejects: { total: 0, breakdown: [], disposition: "hard_reject" },
       lastJob: null,
     };
   },
@@ -48,11 +49,22 @@ createApp({
       await this.bootstrap();
     },
     async bootstrap() {
-      await Promise.all([this.loadVolumes(), this.loadJournal(), this.loadFaults()]);
+      await Promise.all([this.loadVolumes(), this.loadJournal(), this.loadFaults(), this.loadTypeRejects()]);
       if (this.volumes.length && !this.selectedVol) {
         this.selectedVol = this.volumes[0].vol_key;
       }
       await this.loadSegments();
+    },
+    async loadTypeRejects() {
+      const res = await fetch("/api/type-rejects", { credentials: "include" });
+      if (res.ok) {
+        const data = await res.json();
+        this.typeRejects = {
+          total: data.total || 0,
+          breakdown: data.breakdown || [],
+          disposition: data.disposition || "hard_reject",
+        };
+      }
     },
     async loadVolumes() {
       const res = await fetch("/api/volumes", { credentials: "include" });
@@ -81,7 +93,7 @@ createApp({
     },
     async onIngested(outcome) {
       this.lastJob = outcome;
-      await Promise.all([this.loadVolumes(), this.loadSegments(), this.loadJournal()]);
+      await Promise.all([this.loadVolumes(), this.loadSegments(), this.loadJournal(), this.loadTypeRejects()]);
     },
     setView(name) { this.view = name; },
   },
@@ -101,7 +113,7 @@ createApp({
         :selected-vol="selectedVol" @select-vol="onSelectVol"/>
       <WalsegIngestLane v-show="view==='ingest'" :volumes="volumes" :selected-vol="selectedVol"
         :last-job="lastJob" @ingested="onIngested"/>
-      <WalsegJournalRail v-show="view==='journal'" :entries="journal"/>
+      <WalsegJournalRail v-show="view==='journal'" :entries="journal" :type-rejects="typeRejects"/>
       <WalsegDecodeBench v-show="view==='decode'" :faults="faults"/>
     </main>
   </div>

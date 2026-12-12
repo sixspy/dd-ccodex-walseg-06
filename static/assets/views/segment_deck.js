@@ -25,5 +25,6 @@ window.WalsegSegmentDeck = {
     <p v-else class="muted">该卷尚无段文件，请先投喂字节。</p>
     <p class="muted">页宽固定 512 字节；段号与 epoch 列仅反映最近元数据，不代表回放已完成。</p>
     <p class="muted">混收段 formal_status 为 mixed 时，看板须与隔离廊条目数交叉核对。</p>
+    <p class="muted">未挂号 TLV 类型码页按甲路径硬拒：used_pages 零增且不立段行，纯拒页投喂在此卷不留任何段文件。</p>
   </section>`
 };

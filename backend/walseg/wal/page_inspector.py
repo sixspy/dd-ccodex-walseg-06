@@ -13,11 +13,11 @@ from walseg.wal.constants import (
     HEADER_SIZE,
     MAGIC,
     PAGE_SIZE,
-    RECORD_TYPE_NAMES,
 )
 from walseg.wal.crc import verify_page_crc
 from walseg.wal.tlv import TlvError, iter_records
 from walseg.wal.type_catalog import hint_for_page, hint_for_record, validate_payload_shape
+from walseg.wal.type_policy import is_unregistered_rtype
 
 
 @dataclass(slots=True)
@@ -94,13 +94,14 @@ def inspect_tlv_region(page: bytes) -> list[InspectFinding]:
                 )
             )
     for rec in records:
-        name = RECORD_TYPE_NAMES.get(rec.rtype, "unregistered")
-        if name == "unregistered":
+        # 与 page_codec 同一目录闸：iter_records 已截断零填充，剩下的未挂号
+        # 记录（含 0x00/0xFF）在解码预览栏必须显红，不得渲染成可正常解码的绿态。
+        if is_unregistered_rtype(rec.rtype):
             findings.append(
                 InspectFinding(
                     "error",
                     "TYPE_UNREG",
-                    f"偏移 {rec.offset} 记录类型 0x{rec.rtype:02x} 未登记",
+                    f"偏移 {rec.offset} 记录类型 0x{rec.rtype:02x} 未登记，甲路径硬拒不入正式卷",
                 )
             )
         shape_ok, shape_msg = validate_payload_shape(rec.rtype, rec.payload)
@@ -179,8 +180,8 @@ _DIAG_PHRASES: dict[str, list[str]] = {
     ],
     "TYPE_UNREG": [
         "记录类型须先在实验室登记表出现",
-        "未登记类型默认只进隔离廊",
-        "升格前须补登记与回放夹具",
+        "未登记类型按甲路径无状态硬拒，不进正式卷也不留隔离载荷",
+        "仅递增未注册类型拒译台账，等待上游重发合规页流",
     ],
     "PAYLOAD_HOLE": [
         "声明长度与游标推进须连续",

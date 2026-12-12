@@ -14,6 +14,7 @@ os.environ["WALSEG_FIXTURES"] = str(ROOT / "fixtures")
 os.environ["PYTHONPATH"] = str(ROOT / "backend")
 
 from walseg.app import app  # noqa: E402
+from walseg.api import deps  # noqa: E402
 
 
 @pytest.fixture()
@@ -21,5 +22,8 @@ def client(tmp_path, monkeypatch):
     db_file = tmp_path / "test.sqlite"
     monkeypatch.setenv("WALSEG_DB", str(db_file))
     monkeypatch.setenv("WALSEG_FIXTURES", str(ROOT / "fixtures"))
+    # get_store() 缓存进程级单例，必须显式重置，否则后续测试仍写首个临时库。
+    deps._store = None
     with TestClient(app) as c:
         yield c
+    deps._store = None

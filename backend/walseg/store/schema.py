@@ -89,4 +89,20 @@ CREATE TABLE IF NOT EXISTS quarantine_rows (
     created_at TEXT NOT NULL,
     FOREIGN KEY(volume_id) REFERENCES segment_volumes(id)
 );
+
+-- walseg-06 甲路径：未登记记录类型无状态硬拒的唯一留痕。
+-- 只记元数据与计数，绝不保存坏页载荷；隔离廊（quarantine_rows）不得出现 TYPE_UNREG 行。
+CREATE TABLE IF NOT EXISTS type_reject_ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    volume_id INTEGER NOT NULL,
+    job_id INTEGER NOT NULL,
+    page_index INTEGER NOT NULL,
+    rtype INTEGER NOT NULL,
+    source_name TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(volume_id) REFERENCES segment_volumes(id),
+    FOREIGN KEY(job_id) REFERENCES ingest_jobs(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_type_reject_volume ON type_reject_ledger(volume_id);
 """

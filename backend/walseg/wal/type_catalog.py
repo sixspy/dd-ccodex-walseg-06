@@ -19,7 +19,7 @@ PAGE_TYPE_HINTS = {
 }
 
 def hint_for_record(rtype: int) -> str:
-    return RECORD_HINTS.get(rtype, "未登记类型仅允许进入隔离廊")
+    return RECORD_HINTS.get(rtype, "未登记类型按甲路径无状态硬拒，不入正式段卷也不进隔离廊")
 
 def hint_for_page(page_type: int) -> str:
     return PAGE_TYPE_HINTS.get(page_type, "页型未在实验室登记")

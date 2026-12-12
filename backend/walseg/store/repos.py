@@ -192,3 +192,57 @@ class QuarantineRepo:
             (volume_id,),
         )
         return [dict(row) for row in rows]
+
+
+class TypeRejectRepo:
+    """walseg-06 未注册类型拒译台账：仅计数与元数据，不持久化坏页字节。"""
+
+    def __init__(self, store: SqliteStore) -> None:
+        self.store = store
+
+    def add_many(self, entries: list[dict[str, Any]]) -> None:
+        """批量落账，避免连续未知类型页压测时逐条开连接。"""
+        if not entries:
+            return
+        now = utc_now()
+        with self.store.connection() as conn:
+            conn.executemany(
+                """
+                INSERT INTO type_reject_ledger(volume_id, job_id, page_index, rtype, source_name, created_at)
+                VALUES (?,?,?,?,?,?)
+                """,
+                [
+                    (
+                        int(item["volume_id"]),
+                        int(item["job_id"]),
+                        int(item["page_index"]),
+                        int(item["rtype"]),
+                        str(item.get("source_name", "")),
+                        now,
+                    )
+                    for item in entries
+                ],
+            )
+
+    def count_for_volume(self, volume_id: int) -> int:
+        row = self.store.fetchone(
+            "SELECT COUNT(*) AS c FROM type_reject_ledger WHERE volume_id = ?",
+            (volume_id,),
+        )
+        return int(row["c"]) if row else 0
+
+    def count_all(self) -> int:
+        row = self.store.fetchone("SELECT COUNT(*) AS c FROM type_reject_ledger")
+        return int(row["c"]) if row else 0
+
+    def rtype_breakdown(self, volume_id: int | None = None) -> list[dict[str, Any]]:
+        if volume_id is None:
+            rows = self.store.fetchall(
+                "SELECT rtype, COUNT(*) AS c FROM type_reject_ledger GROUP BY rtype ORDER BY rtype"
+            )
+        else:
+            rows = self.store.fetchall(
+                "SELECT rtype, COUNT(*) AS c FROM type_reject_ledger WHERE volume_id = ? GROUP BY rtype ORDER BY rtype",
+                (volume_id,),
+            )
+        return [{"rtype": int(r["rtype"]), "rejects": int(r["c"])} for r in rows]
